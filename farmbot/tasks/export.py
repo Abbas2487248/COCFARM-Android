@@ -18,7 +18,7 @@ import tempfile
 import time
 from typing import Callable, Iterator, Protocol
 
-from farmbot import townhall
+from farmbot import hud, townhall
 from farmbot.game import Game, T
 from farmbot.geometry import Rect
 from farmbot.tasks.village import close_all_windows
@@ -187,7 +187,7 @@ def list_swipe(size: tuple[int, int]) -> tuple[int, int, int, int]:
 def _copy(game: Game, clipboard: Clipboard, now: Callable[[], float]) -> str | None:
     tab = None
     for _ in range(2):  # (a popup may take the first tap)
-        game.tap(*PROFILE_AT)
+        game.tap(PROFILE_AT[0] + hud.inset(game), PROFILE_AT[1])  # (in with a camera hole's HUD inset)
         tab = game.wait_for(T.SETTINGS_TAB, timeout=4)
         if tab is not None:
             break

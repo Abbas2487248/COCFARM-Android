@@ -9,7 +9,7 @@ from typing import Callable
 
 import cv2
 
-from farmbot import human
+from farmbot import hud, human
 from farmbot.config import RegionsConfig, SearchConfig
 from farmbot.game import Game, T
 from farmbot.geometry import Rect
@@ -116,8 +116,16 @@ def look_at_base(game: Game, loot: Loot, criteria: SearchConfig, picked: bool, o
         game.wait(seconds, exact=True)
 
 
+def hud_region(game: Game, regions: RegionsConfig, name: str, measure: bool = True) -> Rect:
+    """A loot or resource region, moved in by the HUD's inset: one placed from
+    the left edge further right, one placed from the right edge further left."""
+    r = game.region(regions.rect(name))
+    inset = hud.inset(game, measure)
+    return Rect(r.x - inset if getattr(regions, name)[0] < 0 else r.x + inset, r.y, r.w, r.h)
+
+
 def _loot_number(game: Game, regions: RegionsConfig, name: str) -> int | None:
-    region = game.region(regions.rect(name))
+    region = hud_region(game, regions, name)
     found = game.read_number(region, T.LOOT_FONT)
     if found is None:
         # Snow behind the digits passes for their white and joins them: again without its blue.
@@ -140,6 +148,9 @@ def read_loot(game: Game, regions: RegionsConfig, reads: list | None = None) -> 
     if reads is not None:
         reads.append((gold, elixir, dark))
     if gold is None or elixir is None:
+        # A HUD inset remembered from a misleading screen: measured again here, and read again if it changed.
+        if hud.remeasure(game):
+            return read_loot(game, regions, reads)
         return None
     # Dark elixir is absent on low town halls; treat unreadable as zero.
     return Loot(gold, elixir, dark or 0)
@@ -165,10 +176,10 @@ def loot_boost(game: Game, regions: RegionsConfig) -> int:
     """How many times the shown loot is multiplied: 1 without a boost, else
     the label's number. The elixir row tells: white (pinkish) without one,
     yellow with one (gold's digits are a little yellow either way)."""
-    elixir = game.region(regions.rect("loot_elixir"))
+    elixir = hud_region(game, regions, "loot_elixir")
     if game.read_number(elixir, T.LOOT_FONT, YELLOW) is None:
         return 1
-    gold = game.region(regions.rect("loot_gold"))
+    gold = hud_region(game, regions, "loot_gold")
     from farmbot import wordbuttons
 
     top = max(gold.y - BOOST_LABEL, 0)
@@ -215,7 +226,7 @@ def read_settled_loot(game: Game, regions: RegionsConfig, interval: float = 0.3,
 
 
 def _own(game: Game, regions: RegionsConfig, name: str, shift: int = 0) -> int | None:
-    r = game.region(regions.rect(name))
+    r = hud_region(game, regions, name, measure=not shift)
     return game.read_number(Rect(r.x - shift, r.y, r.w, r.h), T.LOOT_FONT)
 
 
@@ -253,7 +264,7 @@ OVER_FULL = 3  # a storage holding more than its size holds at most this many ti
 
 def _max_region(game: Game, regions: RegionsConfig, kind: str) -> Rect:
     """Where the box's "Max:" label can be, under the ``kind`` bar."""
-    r = game.region(regions.rect(f"own_{kind}"))
+    r = hud_region(game, regions, f"own_{kind}")
     middle = r.y + r.h // 2
     left = max(r.x + r.w - MAX_SPAN[0], 0)
     return Rect(left, middle + MAX_AREA[0], r.x + r.w + MAX_SPAN[1] - left, MAX_AREA[1])
@@ -271,7 +282,7 @@ def has_dark(game: Game, regions: RegionsConfig, shift: int = 0) -> bool:
     read as dark elixir it'd be the gems, and a tap on it opens the Shop."""
     if not game.has(T.GEM):
         return True
-    r = game.region(regions.rect("own_dark"))
+    r = hud_region(game, regions, "own_dark", measure=not shift)
     # The bar's icon, right of its number (a window open on the right pushes it ``shift`` over),
     # and no taller than its bar: the next bar down (the gems', from town hall 7) isn't it.
     x = r.x - shift
@@ -284,7 +295,7 @@ def storage_max(game: Game, regions: RegionsConfig, kind: str) -> int | None:
     opens (closed again after). ``None`` without the "Max:" picture."""
     if not game.has(T.STORAGE_MAX):
         return None
-    r = game.region(regions.rect(f"own_{kind}"))
+    r = hud_region(game, regions, f"own_{kind}")
     bar = (r.x + r.w // 2, r.y + r.h // 2)
     where = _max_region(game, regions, kind)
 
@@ -446,7 +457,8 @@ def _find_a_match(game: Game, timeout: float) -> bool:
             log.warning("Attack countdown in the battle menu: %s", _screen_state(game))
             raise SearchBlocked("lockout screen detected (attack countdown): the Battle card says \"Attack "
                                 "available in\" (a battle left without surrendering still runs)")
-        if game.click(T.FIND_MATCH, region=Rect(0, 0, REGULAR_MATCH_RIGHT, game.size[1]), leftmost=True):
+        regular = Rect(0, 0, REGULAR_MATCH_RIGHT + hud.inset(game), game.size[1])  # (the menu moves in with the HUD)
+        if game.click(T.FIND_MATCH, region=regular, leftmost=True):
             return True
         if game.clock() >= deadline:
             return False
@@ -639,7 +651,7 @@ MAX_UNREADABLE = 3  # bases in a row whose loot can't be read before giving up
 def _unread_loot(game: Game, regions: RegionsConfig, reads: list) -> str:
     """What the loot reader saw, for the log: each reading (gold / elixir / dark,
     "?" not read), where it looked on the screen, and what the screen was."""
-    gold = game.region(regions.rect("loot_gold"))
+    gold = hud_region(game, regions, "loot_gold")
     shape = getattr(game.screen, "shape", None)
     size = f"{shape[1]}x{shape[0]}" if shape is not None else "?"
     try:
@@ -649,7 +661,7 @@ def _unread_loot(game: Game, regions: RegionsConfig, reads: list) -> str:
     except Exception:  # (only for the log)
         seen = "?"
     return (f"reads {describe_reads(reads)}; gold looked for at {gold.x},{gold.y} {gold.w}x{gold.h} "
-            f"on {size}; the screen: {seen}")
+            f"on {size} (HUD inset {hud.inset(game, measure_now=False)}); the screen: {seen}")
 
 
 def search(game: Game, criteria: SearchConfig, regions: RegionsConfig, on_base: BaseCallback | None = None,

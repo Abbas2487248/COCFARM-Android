@@ -129,14 +129,16 @@ OVERALL_LABEL = (110, 166, 108, 22)
 OVERALL_LETTERS = 7
 
 
-def overall_damage(screen: np.ndarray, font: text.Font, ui_scale: float = 0.0) -> int | None:
+def overall_damage(screen: np.ndarray, font: text.Font, ui_scale: float = 0.0, inset: int = 0) -> int | None:
     """The Overall Damage % during a battle, or None if it can't be read.
     The number is the last run of digits left of the "%" sign, the right
     end of the box. ``ui_scale``: the game's measured one (Game.ui_scale).
     The game's buttons go with the screen's height times it, not with its
-    width: a wide phone's screen is far wider than a PC's for the same buttons."""
+    width: a wide phone's screen is far wider than a PC's for the same buttons.
+    ``inset``: a camera hole's HUD inset (see farmbot.hud), the box that much further left."""
     s = screen.shape[0] * ui_scale / STANDARD_HEIGHT if ui_scale else screen.shape[1] / STANDARD_WIDTH
     h, w = screen.shape[:2]
+    w -= inset
     dx, dy, bw, bh = OVERALL_BOX
     region = Rect(w - round(dx * s), h - round(dy * s), round(bw * s), round(bh * s))
     lx, ly, lw, lh = OVERALL_LABEL

@@ -100,6 +100,10 @@ def name_picture(screen: np.ndarray) -> np.ndarray | None:
 def _name(screen: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
     scale = (hud_height or screen.shape[0]) / BASE_HEIGHT
     x, y, w, h = (round(v * scale) for v in NAME_AREA)
+    if hud_height:  # a phone: a camera hole's HUD inset moves the name right
+        from farmbot import hud
+
+        x += hud.measure(screen) or 0
     area = screen[y:y + h, x:x + w]
     if area.size == 0:
         return None

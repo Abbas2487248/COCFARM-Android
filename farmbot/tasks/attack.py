@@ -13,7 +13,7 @@ from typing import Callable, Iterator
 import cv2
 import numpy as np
 
-from farmbot import armybar, buildings, deployzone, human, lootspots, plan, redline as rl, result, text
+from farmbot import armybar, buildings, deployzone, hud, human, lootspots, plan, redline as rl, result, text
 from farmbot.armybar import Card
 from farmbot.config import Config
 from farmbot.game import VIEW_STILL, Game, T, view_change
@@ -1271,7 +1271,7 @@ def finish_battle(game: Game, cfg: Config, target: Loot | None = None,
             game.refresh()
         now = game.clock()
         if font is not None:
-            damage = result.overall_damage(game.screen, font, game.ui_scale or 1.0)
+            damage = result.overall_damage(game.screen, font, game.ui_scale or 1.0, hud.inset(game, measure_now=False))
             at_damage = at_damage + 1 if damage is not None and damage >= wanted else 0
             if damage is not None and damage > best_damage and (best_damage < 0 or damage - best_damage <= DAMAGE_JUMP):
                 # Still rising (defences give damage but no loot): the battle isn't stalled.

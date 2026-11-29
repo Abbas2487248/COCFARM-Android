@@ -18,6 +18,16 @@ from farmbot.update import STATE, _load, _save, parse_version
 KINDS = ["New", "Improved", "Fixed"]
 
 NOTES: dict[str, list[tuple[str, str, str]]] = {
+    "1.9.8": [
+        ("Fixed", "Phones with a camera hole in the screen",
+         "On a phone whose camera sits in a hole in the screen (such as a Galaxy A16), the game draws its numbers "
+         "and buttons further in from the edges. The loot, your storages, the battle menu, the war button, your "
+         "profile and the battle's damage are now found there, so searching no longer stops at \"loot not read\" "
+         "and \"Next not found\"."),
+        ("Fixed", "Requesting troops from the clan chat on phones",
+         "The chat's Request button was looked for below a phone's screen, so a request from the chat never went "
+         "out. It's now found on any phone."),
+    ],
     "1.9.7": [
         ("Fixed", "Google Play Games' banner no longer ends a round",
          "Its \"Welcome back\" banner over the game was taken for another app in front, so the round failed and "

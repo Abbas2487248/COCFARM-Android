@@ -28,7 +28,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from farmbot import human
+from farmbot import hud, human
 from farmbot.config import BuilderConfig
 from farmbot.tasks.search import Loot
 from farmbot.game import VIEW_AREA, VIEW_NEAR, VIEW_STILL, Game, T, looked_late, view_change, view_shift
@@ -65,7 +65,7 @@ def in_builder_base(game: Game, refresh: bool = True) -> bool:
         return False
     if refresh:
         game.refresh()
-    return game.find(T.BB_BATTLE, region=game.region(BATTLE_AREA)) is not None
+    return game.find(T.BB_BATTLE, region=hud.from_left(game, game.region(BATTLE_AREA))) is not None
 
 
 BOAT_SIZES = (0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6)  # the village isn't always zoomed all the way out, and
@@ -1410,7 +1410,7 @@ def _find_now(game: Game) -> None:
         clear_popups(game)  # the Star Bonus window shows after some battles
         game.refresh()
         # Bottom left only: the Start Attack window has the same axes on top.
-        if not game.click(T.BB_BATTLE, region=game.region(BATTLE_AREA)):
+        if not game.click(T.BB_BATTLE, region=hud.from_left(game, game.region(BATTLE_AREA))):
             raise BuilderError("builder base Battle button not visible")
         if game.click_when_visible(T.BB_FIND_NOW, timeout=6):
             return

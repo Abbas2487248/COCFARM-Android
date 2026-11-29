@@ -11,7 +11,7 @@ from __future__ import annotations
 import enum
 import logging
 
-from farmbot import wordbuttons
+from farmbot import hud, wordbuttons
 from farmbot.game import Game, T
 
 log = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ def _identify(game: Game, refresh: bool) -> Screen:
     if _seen(game, T.END_BATTLE) or builder.banner(game, T.BB_BATTLE_STARTS) or builder.banner(game, T.BB_BATTLE_ENDS):
         return Screen.BATTLE
     game.prefetch([(name, None) for name in (*POPUP_BUTTONS, T.BATTLE, T.LOGIN, *CAPITAL_EXITS, T.WAR_RETURN_HOME, T.WAR_TO_ENEMY, T.WAR_TO_HOME)]
-                  + [(T.BB_BATTLE, game.region(builder.BATTLE_AREA))])
+                  + [(T.BB_BATTLE, hud.from_left(game, game.region(builder.BATTLE_AREA)))])
     if any(_seen(game, name) for name in POPUP_BUTTONS):
         return Screen.POPUP
     if builder.in_builder_base(game, refresh=False):

@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from farmbot import screens, starlog
+from farmbot import hud, screens, starlog
 from farmbot.config import Config
 from farmbot.game import Game, T
 from farmbot.geometry import Rect
@@ -132,7 +132,7 @@ def war_button(game: Game):
     or no war."""
     # The swords clash now and then while attacks are left: a look can fall on that.
     for look in range(BUTTON_LOOKS):
-        match = game.find(T.WAR_BUTTON, region=game.region(BUTTON_AREA))
+        match = game.find(T.WAR_BUTTON, region=hud.from_left(game, game.region(BUTTON_AREA)))
         if match is not None:
             return match
         if look < BUTTON_LOOKS - 1:
