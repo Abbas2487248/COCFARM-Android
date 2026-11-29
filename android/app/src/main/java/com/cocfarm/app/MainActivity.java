@@ -95,6 +95,11 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean ready;  // Python has started: the launch screen can go
     // Python has started in this process (for a screen made again, turned sideways say).
     private static volatile boolean pythonStarted;
+    // The screen showing now, for a new install's tour: Python's first answer can come after the
+    // screen it was asked from was made again (turned sideways while Python started), and that
+    // screen's launcher is gone. tourWaiting: due, with no screen up to show it yet.
+    private static MainActivity live;
+    private static boolean tourWaiting;
     private LaunchView launch;  // COCFARM's own launch screen, after Android's, until Python has started
     private boolean launchLeft;
     // How much of Android's launch-screen icon view the crest fills. drawable/splash_logo is 32% in
@@ -160,7 +165,7 @@ public class MainActivity extends AppCompatActivity {
             main.postDelayed(this::leaveLaunch, LAUNCH_MS);  // Python slow to start: show the app anyway
         }
         folder = getExternalFilesDir(null).getAbsolutePath();
-        if (saved == null) {
+        if (saved == null && !tourWaiting) {  // (one already waiting shows below)
             // A new install gets the welcome tour, as on Windows. This is the first Python call, so
             // it looks for the settings file before anything else writes one.
             python.execute(() -> {
@@ -171,7 +176,7 @@ public class MainActivity extends AppCompatActivity {
                     android.util.Log.w("COCFARM", "tour check failed", e);
                 }
                 if (due) {
-                    main.post(this::showTour);
+                    main.post(MainActivity::showDueTour);
                 }
             });
         }
@@ -241,6 +246,11 @@ public class MainActivity extends AppCompatActivity {
                 });
             });
         });
+        live = this;
+        if (tourWaiting) {
+            tourWaiting = false;
+            main.post(MainActivity::showDueTour);
+        }
 
         start.setOnClickListener(v -> askToCapture());
         pause.setOnClickListener(v -> Bridge.togglePause("Home"));
@@ -843,6 +853,16 @@ public class MainActivity extends AppCompatActivity {
         tour.launch(new Intent(this, TourActivity.class));
     }
 
+    /** A new install's tour, on the screen up now (or the next one, if none is). */
+    private static void showDueTour() {
+        MainActivity screen = live;
+        if (screen == null || screen.isFinishing() || screen.isDestroyed()) {
+            tourWaiting = true;
+            return;
+        }
+        screen.showTour();
+    }
+
     private void askPreset(org.json.JSONObject preset) {
         org.json.JSONArray changes = preset.optJSONArray("changes");
         StringBuilder sets = new StringBuilder(preset.optString("about")).append("\n\nIt sets:");
@@ -1219,6 +1239,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (live == this) live = null;
         python.shutdown();
         super.onDestroy();
     }

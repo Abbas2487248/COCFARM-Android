@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import threading
 
 from farmbot import __version__, catalog
 from farmbot.castle import CASTLES
@@ -141,11 +143,34 @@ def load_settings(folder: str):
     return load_active(path) if config.profiles.per_account else config
 
 
+# Whether this is a new install (the welcome tour due) is told by no settings
+# file being there yet, so it's decided before the first one is written: by
+# whichever Python call comes first. A screen made again as the app starts
+# has a Python thread of its own, and its first call can write the settings
+# before the first screen's tour check runs (no tour), so every call that can
+# write them decides it first, once, under this lock.
+_install_lock = threading.Lock()
+_install_seen: set[str] = set()
+
+
+def note_new_install(folder: str) -> None:
+    """Mark a new install's tour as due (onboarding.json), before anything
+    writes the settings: once per folder."""
+    from farmbot import onboarding
+
+    with _install_lock:
+        if folder in _install_seen:
+            return
+        onboarding.start_if_new(os.path.join(folder, SETTINGS_FILE))
+        _install_seen.add(folder)
+
+
 def ensure_settings(folder: str) -> str:
     """The settings file's path, written for a phone if there isn't one yet
     (one written by an older version gets its old loot regions and the
     troop bar's edge contrast mended, and upgrades turned on if it never
     had them)."""
+    note_new_install(folder)
     path = os.path.join(folder, SETTINGS_FILE)
     if not os.path.exists(path):
         with open(path, "w", encoding="utf-8") as fh:
@@ -718,13 +743,33 @@ ABI_ASSETS = {"aarch64": "COCFARM-android-arm64.apk", "arm64": "COCFARM-android-
               "x86_64": "COCFARM-android-x86_64.apk"}
 
 
+# ELF's machine numbers, for the app's own processor (see app_machine).
+ELF_MACHINES = {0xB7: "aarch64", 0x3E: "x86_64"}
+
+
+def app_machine(exe: str = "/proc/self/exe") -> str | None:
+    """The processor the app itself runs as, from its program's ELF header.
+    platform.machine() is the kernel's word, and an emulator's can differ:
+    MuMu says aarch64 while COCFARM runs as x86_64 there."""
+    try:
+        with open(exe, "rb") as program:
+            head = program.read(20)
+    except OSError:
+        return None
+    if len(head) < 20 or head[:4] != b"ELF":
+        return None
+    return ELF_MACHINES.get(int.from_bytes(head[18:20], "little"))
+
+
 def update_assets(machine: str | None = None) -> tuple[str, ...]:
     """What to download to update, first choice first: the app for this
     phone's processor, then the one for every phone (all a release from
     before 17 Nov 2026 has)."""
     import platform
 
-    own = ABI_ASSETS.get((machine if machine is not None else platform.machine()).lower())
+    if machine is None:
+        machine = app_machine() or platform.machine()
+    own = ABI_ASSETS.get(machine.lower())
     return (own, UPDATE_ASSET) if own else (UPDATE_ASSET,)
 UPDATE_DIR = "_update"
 # The Android app's releases live in a repository of their own; the Windows
@@ -872,6 +917,7 @@ def check_update(folder: str, force: bool = False) -> str:
 
     from farmbot import update
 
+    clear_installed_updates(folder)
     cfg = load_config(ensure_settings(folder))
     if not (cfg.bot.check_updates or force):
         return json.dumps({"version": None, "note": "Update checks are off."})
@@ -882,6 +928,29 @@ def check_update(folder: str, force: bool = False) -> str:
         release = None
     return json.dumps({"version": release.version if release else None, "note": found.note,
                        "page": release.url if release else ""})
+
+
+def clear_installed_updates(folder: str, current: str = __version__) -> list[str]:
+    """Delete the downloaded apps no newer than this one (installed, or
+    passed by): ~55 MB each, they'd stay in COCFARM's folder for good. The
+    names deleted."""
+    from farmbot.update import parse_version
+
+    gone = []
+    work = os.path.join(folder, UPDATE_DIR)
+    try:
+        names = os.listdir(work)
+    except OSError:
+        return gone
+    for name in names:
+        m = re.fullmatch(r"COCFARM-(\d+(?:\.\d+)*)\.(?:apk|part)", name)  # (a part download: COCFARM-1.9.8.part)
+        if m and parse_version(m.group(1)) <= parse_version(current):
+            try:
+                os.remove(os.path.join(work, name))
+                gone.append(name)
+            except OSError:
+                pass
+    return gone
 
 
 def download_update(folder: str) -> str:
@@ -1448,7 +1517,8 @@ def tour_due(folder: str) -> bool:
     the welcome tour should show (a new install that hasn't finished it)."""
     from farmbot import onboarding
 
-    return onboarding.start_if_new(os.path.join(folder, SETTINGS_FILE))
+    note_new_install(folder)
+    return onboarding.due(os.path.join(folder, SETTINGS_FILE))
 
 
 def tour_finish(folder: str) -> None:

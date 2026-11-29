@@ -18,6 +18,16 @@ from farmbot.update import STATE, _load, _save, parse_version
 KINDS = ["New", "Improved", "Fixed"]
 
 NOTES: dict[str, list[tuple[str, str, str]]] = {
+    "1.9.9": [
+        ("Fixed", "A new install no longer closes on its first open",
+         "Opened for the first time while the phone turned it sideways, COCFARM could close, or skip its welcome "
+         "tour. The tour now always shows on the screen that's up."),
+        ("Improved", "Updates clean up after themselves",
+         "Each update's download (about 55 MB) stayed in COCFARM's folder. Once installed, it's now deleted."),
+        ("Fixed", "The right update on emulators",
+         "On an emulator such as MuMu, an update could download the app for the other processor. It now picks the "
+         "one COCFARM runs as."),
+    ],
     "1.9.8": [
         ("Fixed", "Phones with a camera hole in the screen",
          "On a phone whose camera sits in a hole in the screen (such as a Galaxy A16), the game draws its numbers "
