@@ -1,0 +1,98 @@
+name: "Bug report"
+description: Something in COCFARM for Android (the app playing on your phone or tablet) isn't working.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! In COCFARM, open the **Log** tab and press **Copy report**, then paste it
+        below: it has everything needed, with your personal details already taken out.
+        (A problem with COCFARM.exe on Windows? Use the Windows app's bug report instead.)
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of COCFARM?
+      options:
+        - General (setup, permissions, the floating button, the app's screens, alerts, updates)
+        - Home village
+        - Builder base
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Phone or tablet
+      description: Its make and model (Settings → About phone).
+      placeholder: e.g. Samsung Galaxy A16, Pixel 8, Xiaomi Pad 6
+    validations:
+      required: true
+
+  - type: input
+    id: android-version
+    attributes:
+      label: Android version
+      description: Settings → About phone → Software information (or Android version).
+      placeholder: e.g. Android 15
+    validations:
+      required: true
+
+  - type: input
+    id: cocfarm-version
+    attributes:
+      label: COCFARM version
+      description: Shown on the app's home screen, at the top right of the status card (e.g. v1.9.9).
+      placeholder: e.g. 1.9.9
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the issue
+      description: What happened, and what did you expect to happen instead?
+      placeholder: e.g. It taps the troop cards but never places a troop; heroes are placed fine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: report
+    attributes:
+      label: COCFARM report
+      description: |
+        Log tab → **Copy report**, then paste here, right after the problem happens. Your personal
+        details are already taken out.
+      placeholder: Paste the copied report here
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, step by step, until the problem showed up.
+      placeholder: |
+        1. Pressed Start farming
+        2. It opened Clash of Clans and found a base
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: full-log
+    attributes:
+      label: Full log and error screens (if asked for)
+      description: |
+        Log tab → **Share log** sends the whole log and the newest error screens: attach what it
+        sends here. These aren't cleaned (the log has your player name, the screens show other
+        players' bases and names), so take out what you'd rather not share first.
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: |
+        Optional: drag in screenshots of the problem. They show other players' bases and
+        names, so crop them if you like.
