@@ -697,10 +697,30 @@ def run(folder: str) -> None:
     game.dialog_scale = _dialog_scale()
     if not cfg.device.ui_scale:
         device.on_bars = lambda width, height: _scale_for(game, folder, "%dx%d" % (width, height))
+    saved: dict[str, float] = {}
+
+    def keep_scale() -> None:
+        """Save the UI scale as soon as it's measured, not only when the run ends: a run
+        Android ends (or one that crashes) keeps it, and the next start skips the measure
+        (several seconds on a fast phone, 20 s or more on a slow one)."""
+        if cfg.device.ui_scale or not game.ui_scale:
+            return
+        at = "%dx%d" % device.game_size if device.game_size else size
+        if saved.get(at) != game.ui_scale:
+            try:
+                _remember_scale(folder, at, game.ui_scale)
+            except OSError:
+                return
+            saved[at] = game.ui_scale
+
+    def status(text: str) -> None:
+        keep_scale()
+        _status(text)
+
     done = threading.Event()
     threading.Thread(target=_watch_power, args=(cfg, done), name="battery", daemon=True).start()
     try:
-        bot = Bot(game, cfg, on_status=_status, pause_event=_pause,
+        bot = Bot(game, cfg, on_status=status, pause_event=_pause,
             notifier=Notifier(cfg.notify, local=phone_alert),
             on_base=lambda loot, ok: _base_seen(folder, game, cfg, loot, ok),
             on_attack=_attacked, on_builder=_builder_battle,
@@ -717,9 +737,8 @@ def run(folder: str) -> None:
         done.set()
         running_config = None
         _session["ended"] = time.time()
-        if not cfg.device.ui_scale and game.ui_scale:
-            # Under the game's own size: letterboxed, its buttons are another share of the height.
-            _remember_scale(folder, "%dx%d" % device.game_size if device.game_size else size, game.ui_scale)
+        # Under the game's own size: letterboxed, its buttons are another share of the height.
+        keep_scale()
     if _session.get("goal_reached"):
         _session.update(state="stopped", headline="Goal reached", detail="It stopped by itself.")
         Bridge.status("Goal reached")

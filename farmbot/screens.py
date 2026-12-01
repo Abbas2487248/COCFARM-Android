@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import enum
 import logging
+import time
 
 from farmbot import hud, wordbuttons
 from farmbot.game import Game, T
@@ -52,11 +53,33 @@ def _seen(game: Game, name: str) -> bool:
     return game.has(name) and game.find(name) is not None
 
 
+# A screen check slower than this is counted, and said in the log at most once a minute
+# (slow phones: how long the bot really waits between steps, for bug reports).
+SLOW_CHECK = 3.0
+SLOW_LOG_EVERY = 60.0
+_slow = {"logged": 0.0, "count": 0, "total": 0.0, "worst": 0.0}
+
+
+def _timed(took: float) -> None:
+    if took < SLOW_CHECK:
+        return
+    _slow["count"] += 1
+    _slow["total"] += took
+    _slow["worst"] = max(_slow["worst"], took)
+    now = time.monotonic()
+    if now - _slow["logged"] >= SLOW_LOG_EVERY:
+        log.info("Slow screen checks: %d over %.0f s since the last note, %.1f s on average, %.1f s at worst",
+                 _slow["count"], SLOW_CHECK, _slow["total"] / _slow["count"], _slow["worst"])
+        _slow.update(logged=now, count=0, total=0.0, worst=0.0)
+
+
 def identify(game: Game, refresh: bool = True) -> Screen:
     """Name the screen on show. The order matters: the reward picker
     covers a battle, popups cover a village, and the home village's
     Battle button also matches the builder base's."""
+    start = time.monotonic()
     screen = _identify(game, refresh)
+    _timed(time.monotonic() - start)
     try:
         game.last_seen = screen  # (said in a failed round's log line)
     except AttributeError:  # (a stand-in game that takes no new attributes)
