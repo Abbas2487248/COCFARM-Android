@@ -14,6 +14,7 @@ import time
 
 from farmbot import hud, wordbuttons
 from farmbot.game import Game, T
+from farmbot.geometry import Rect
 
 log = logging.getLogger(__name__)
 
@@ -49,8 +50,46 @@ COVERS = (T.MAINTENANCE, T.RATE_TITLE, T.PICK_REWARD, T.EVENT_CHEST, T.CHEST_SKI
           T.BB_RETURN_HOME, T.END_BATTLE, T.BB_BATTLE_STARTS, T.BB_BATTLE_ENDS)
 
 
+# Where on the screen the screen check looks for a picture: (top, bottom) as shares of
+# the screen's height, across its whole width. A miss is most of a screen check's time
+# (each ruled out at a dozen sizes), and a band is that much less to look through.
+# Each band is what every saved screenshot showed (1 Dec 2026: tests/fixtures, every
+# phone size) with room to spare. Pictures placed anywhere (Okay, Continue, Google
+# Play's dialog) or never seen on a saved screenshot are looked for everywhere.
+BANDS: dict[str, tuple[float, float]] = {
+    T.MAINTENANCE: (0.0, 0.45),  # seen at 0.00-0.04
+    T.PICK_REWARD: (0.0, 0.45),  # 0.16-0.20
+    T.RETURN_HOME: (0.55, 1.0),  # 0.82-0.86
+    T.END_BATTLE: (0.45, 1.0),  # 0.67-0.82
+    T.STAR_BONUS_CLAIM: (0.45, 1.0),  # 0.74-0.77
+    T.CLOSE: (0.0, 0.6),  # a window's X, top right of it: 0.02-0.33
+    T.BATTLE: (0.45, 1.0),  # 0.65-0.97
+    T.LOGIN: (0.55, 1.0),  # 0.91-0.95
+    T.CAPITAL_RETURN_HOME: (0.55, 1.0),  # 0.92-0.97
+    T.CAPITAL_LEAVE_RAID: (0.55, 1.0),  # 0.83-0.97
+    T.WAR_RETURN_HOME: (0.55, 1.0),  # 0.92-0.97
+    T.WAR_TO_ENEMY: (0.2, 0.75),  # 0.45-0.48
+    T.WAR_TO_HOME: (0.2, 0.75),  # 0.45-0.48
+}
+
+
+def _band(game: Game, name: str) -> Rect | None:
+    """Where the screen check looks for ``name`` (None: everywhere). Everywhere
+    too while the UI scale isn't known: the screen's height changes once it is."""
+    band = BANDS.get(name)
+    if band is None or not game.ui_scale:
+        return None
+    w, h = game.size
+    top, bottom = int(h * band[0]), int(round(h * band[1]))
+    return Rect(0, top, w, bottom - top)
+
+
+def _looks(game: Game, names) -> list[tuple[str, Rect | None]]:
+    return [(name, _band(game, name)) for name in names]
+
+
 def _seen(game: Game, name: str) -> bool:
-    return game.has(name) and game.find(name) is not None
+    return game.has(name) and game.find(name, region=_band(game, name)) is not None
 
 
 # A screen check slower than this is counted, and said in the log at most once a minute
@@ -93,8 +132,10 @@ def _identify(game: Game, refresh: bool) -> Screen:
     if refresh:
         game.refresh()
     measured = bool(game.ui_scale)
-    # Every picture of a step looked for at once (the same answers, sooner).
-    game.prefetch([(name, None) for name in COVERS])
+    # Every picture of a step looked for at once (the same answers, sooner), each where
+    # its own look will be. (The builder battle's banners are looked for in their own strip.)
+    game.prefetch(_looks(game, (T.MAINTENANCE, T.RATE_TITLE, T.PICK_REWARD, T.RETURN_HOME, T.BB_RETURN_HOME,
+                                T.END_BATTLE)) + village.chest_looks(game))
     if _seen(game, T.MAINTENANCE):  # over everything
         return Screen.MAINTENANCE
     if _seen(game, T.RATE_TITLE):  # Google Play's, over the game
@@ -107,7 +148,7 @@ def _identify(game: Game, refresh: bool) -> Screen:
         return Screen.RESULTS
     if _seen(game, T.END_BATTLE) or builder.banner(game, T.BB_BATTLE_STARTS) or builder.banner(game, T.BB_BATTLE_ENDS):
         return Screen.BATTLE
-    game.prefetch([(name, None) for name in (*POPUP_BUTTONS, T.BATTLE, T.LOGIN, *CAPITAL_EXITS, T.WAR_RETURN_HOME, T.WAR_TO_ENEMY, T.WAR_TO_HOME)]
+    game.prefetch(_looks(game, (*POPUP_BUTTONS, T.BATTLE))
                   + [(T.BB_BATTLE, hud.from_left(game, game.region(builder.BATTLE_AREA)))])
     if any(_seen(game, name) for name in POPUP_BUTTONS):
         return Screen.POPUP
@@ -119,6 +160,8 @@ def _identify(game: Game, refresh: bool) -> Screen:
             # builder base's own button was looked for at the wrong size. Look again.
             return _identify(game, refresh=False)
         return Screen.HOME
+    # The rare screens, only looked for once no village showed (each look a slow phone's second).
+    game.prefetch(_looks(game, (T.LOGIN, *CAPITAL_EXITS, T.WAR_RETURN_HOME, T.WAR_TO_ENEMY, T.WAR_TO_HOME)))
     if _seen(game, T.LOGIN):
         return Screen.LOGIN
     if _seen(game, T.WAR_RETURN_HOME) and (_seen(game, T.WAR_TO_ENEMY) or _seen(game, T.WAR_TO_HOME)):

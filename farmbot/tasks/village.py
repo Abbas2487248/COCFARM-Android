@@ -53,19 +53,23 @@ def chest_room(game: Game, refresh: bool = False):
         room = game.find(T.EVENT_CHEST)
         if room is not None:
             return room, True
-    if game.has(T.CHEST_SKIP):
-        w, h = game.size
-        skip = game.find(T.CHEST_SKIP, region=Rect(int(w * SKIP_AREA[0]), int(h * SKIP_AREA[1]),
-                                                   w - int(w * SKIP_AREA[0]), h - int(h * SKIP_AREA[1])))
-        if skip is not None:
-            return skip, False
-    if game.has(T.CHEST_TAP):
-        w, h = game.size
-        tap = game.find(T.CHEST_TAP, region=Rect(int(w * TAP_AREA[0]), int(h * TAP_AREA[1]),
-                                                 int(w * TAP_AREA[2]), int(h * TAP_AREA[3])))
-        if tap is not None:
-            return tap, False
+    looks = dict(chest_looks(game))
+    for name in (T.CHEST_SKIP, T.CHEST_TAP):
+        if game.has(name):
+            found = game.find(name, region=looks[name])
+            if found is not None:
+                return found, False
     return None
+
+
+def chest_looks(game: Game) -> list[tuple[str, Rect | None]]:
+    """The chest room's pictures and where each is looked for (the screen
+    check looks for them all at once, in the same places)."""
+    w, h = game.size
+    return [(T.EVENT_CHEST, None),
+            (T.CHEST_SKIP, Rect(int(w * SKIP_AREA[0]), int(h * SKIP_AREA[1]),
+                                w - int(w * SKIP_AREA[0]), h - int(h * SKIP_AREA[1]))),
+            (T.CHEST_TAP, Rect(int(w * TAP_AREA[0]), int(h * TAP_AREA[1]), int(w * TAP_AREA[2]), int(h * TAP_AREA[3])))]
 
 
 def in_chest_room(game: Game, refresh: bool = False) -> bool:
