@@ -12,6 +12,9 @@ import enum
 import logging
 import time
 
+import cv2
+import numpy as np
+
 from farmbot import hud, wordbuttons
 from farmbot.game import Game, T
 from farmbot.geometry import Rect
@@ -54,8 +57,8 @@ COVERS = (T.MAINTENANCE, T.RATE_TITLE, T.PICK_REWARD, T.EVENT_CHEST, T.CHEST_SKI
 # the screen's height, across its whole width. A miss is most of a screen check's time
 # (each ruled out at a dozen sizes), and a band is that much less to look through.
 # Each band is what every saved screenshot showed (1 Dec 2026: tests/fixtures, every
-# phone size) with room to spare. Pictures placed anywhere (Okay, Continue, Google
-# Play's dialog) or never seen on a saved screenshot are looked for everywhere.
+# phone size; the Windows bot's 360 saved screens) with room to spare. Pictures never
+# seen on a saved screenshot (Remove Ads, Google Play's dialog) are looked for everywhere.
 BANDS: dict[str, tuple[float, float]] = {
     T.MAINTENANCE: (0.0, 0.45),  # seen at 0.00-0.04
     T.PICK_REWARD: (0.0, 0.45),  # 0.16-0.20
@@ -70,6 +73,13 @@ BANDS: dict[str, tuple[float, float]] = {
     T.WAR_RETURN_HOME: (0.55, 1.0),  # 0.92-0.97
     T.WAR_TO_ENEMY: (0.2, 0.75),  # 0.45-0.48
     T.WAR_TO_HOME: (0.2, 0.75),  # 0.45-0.48
+    # A window's own buttons sit along its bottom, and windows are centred: below the
+    # screen's middle (seen at 0.59-0.88; few screenshots, so the band is wide).
+    T.OKAY: (0.4, 1.0),
+    T.CONTINUE: (0.4, 1.0),  # (a chest's reward too: 0.74-0.81)
+    T.TRY_AGAIN: (0.4, 1.0),
+    T.RELOAD: (0.4, 1.0),
+    T.BB_OKAY: (0.4, 1.0),
 }
 
 
@@ -126,11 +136,70 @@ def identify(game: Game, refresh: bool = True) -> Screen:
     return screen
 
 
-def _identify(game: Game, refresh: bool) -> Screen:
-    from farmbot.tasks import builder, village  # tasks import this module's callers
+# The expected screen first: a screen that has hardly changed since the last one fully
+# checked as a village is that village again, without ruling out every window (seconds
+# on a slow phone). Compared on a 64 x 32 grey thumbnail: a window, a loading screen or a
+# battle changes 27% of its cells or more on every saved screenshot; the same village
+# resting changes well under SAME_VILLAGE. Always against that fully checked screen (a
+# window sliding in a little at a time can't creep past), and a full check again after
+# SAME_VILLAGE_HITS of these or SAME_VILLAGE_AGE seconds.
+SAME_VILLAGE = 0.03  # share of the thumbnail's cells (0: never)
+SAME_VILLAGE_CHANGE = 24  # grey levels a cell must change by to count
+SAME_VILLAGE_HITS = 5
+SAME_VILLAGE_AGE = 60.0
+THUMB = (64, 32)
 
+
+def _thumb(screen) -> np.ndarray:
+    small = cv2.resize(screen, THUMB, interpolation=cv2.INTER_AREA)
+    return (cv2.cvtColor(small, cv2.COLOR_BGR2GRAY) if small.ndim == 3 else small).astype(np.int16)
+
+
+def changed_share(a: np.ndarray, b: np.ndarray) -> float:
+    return float((np.abs(a - b) > SAME_VILLAGE_CHANGE).mean())
+
+
+def _same_village(game: Game, screen, thumb: np.ndarray) -> Screen | None:
+    ref = getattr(game, "_village_ref", None)
+    if not ref or SAME_VILLAGE <= 0:
+        return None
+    if (ref["shape"] != screen.shape or ref["ui"] != game.ui_scale or ref["hits"] >= SAME_VILLAGE_HITS
+            or time.monotonic() - ref["when"] > SAME_VILLAGE_AGE):
+        return None
+    if changed_share(thumb, ref["thumb"]) >= SAME_VILLAGE:
+        return None
+    ref["hits"] += 1
+    return ref["screen"]
+
+
+def _keep_village(game: Game, screen, thumb: np.ndarray | None, named: Screen) -> None:
+    ref = None
+    if thumb is not None and named in VILLAGES:
+        ref = {"screen": named, "thumb": thumb, "shape": screen.shape, "ui": game.ui_scale, "hits": 0,
+               "when": time.monotonic()}
+    try:
+        game._village_ref = ref
+    except AttributeError:  # (a stand-in game that takes no new attributes)
+        pass
+
+
+def _identify(game: Game, refresh: bool) -> Screen:
     if refresh:
         game.refresh()
+    screen = game.screen if game.screen is not None else game.refresh()
+    thumb = _thumb(screen) if game.ui_scale and isinstance(screen, np.ndarray) else None
+    if thumb is not None and (same := _same_village(game, screen, thumb)):
+        return same
+    named = _full_check(game)
+    if game.ui_scale and thumb is None and isinstance(game.screen, np.ndarray):
+        thumb = _thumb(game.screen)  # (the UI scale only just measured)
+    _keep_village(game, game.screen, thumb, named)
+    return named
+
+
+def _full_check(game: Game) -> Screen:
+    from farmbot.tasks import builder, village  # tasks import this module's callers
+
     measured = bool(game.ui_scale)
     # Every picture of a step looked for at once (the same answers, sooner), each where
     # its own look will be. (The builder battle's banners are looked for in their own strip.)
@@ -158,7 +227,7 @@ def _identify(game: Game, refresh: bool) -> Screen:
         if not measured and game.ui_scale:
             # The Battle button just gave the UI scale (the first look after a start): the
             # builder base's own button was looked for at the wrong size. Look again.
-            return _identify(game, refresh=False)
+            return _full_check(game)
         return Screen.HOME
     # The rare screens, only looked for once no village showed (each look a slow phone's second).
     game.prefetch(_looks(game, (T.LOGIN, *CAPITAL_EXITS, T.WAR_RETURN_HOME, T.WAR_TO_ENEMY, T.WAR_TO_HOME)))

@@ -212,7 +212,7 @@ def button_row_top(game: Game) -> int | None:
     Heroes, Next): taps at or below it could press one of them, so no troop
     is dropped there. ``None`` if neither End Battle nor Next is seen."""
     tops = [m.y - m.h // 2 for name in (T.END_BATTLE, T.NEXT) if game.has(name)
-            for m in game.find_all(name)[:1]]
+            for m in game.find_all(name, first=True)[:1]]  # (any of End Battle's pictures)
     return min(tops) - BUTTON_ROW_MARGIN if tops else None
 
 

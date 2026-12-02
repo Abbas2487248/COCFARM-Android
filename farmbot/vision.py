@@ -344,10 +344,15 @@ class Vision:
         name: str,
         threshold: float | None = None,
         region: Rect | None = None,
+        first: bool = False,
     ) -> list[Match]:
+        """``first``: stop at the first of ``name``'s pictures found (the rest, not on
+        screen, would each be ruled out at a dozen sizes)."""
         threshold = self.default_threshold if threshold is None else threshold
         matches: list[Match] = []
         for tname, image in self.library.get(name):
+            if first and matches:
+                break
             cached = self.scales.get(tname, 1.0)
             found = match_template(screen, _resized(image, cached), threshold, region, tname)
             if found and tname not in self.scales:

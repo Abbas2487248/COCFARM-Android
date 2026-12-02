@@ -822,7 +822,9 @@ class Game:
         matches = self.find_all(name, threshold, region)
         return matches[0] if matches else None
 
-    def find_all(self, name: str, threshold: float | None = None, region: Rect | None = None) -> list[Match]:
+    def find_all(self, name: str, threshold: float | None = None, region: Rect | None = None,
+                 first: bool = False) -> list[Match]:
+        """``first``: any one of ``name``'s pictures will do (see :meth:`Vision.find_all`)."""
         screen = self._current()
         if not self.ui_scale and name in ANCHORS and self._calibrate(name):
             screen = self.screen
@@ -831,15 +833,17 @@ class Game:
         if self._seen_on is not screen:
             self._seen_on, self._seen = screen, {}
         key = (name, threshold, region)
+        if first and key not in self._seen:
+            key = (name, threshold, region, True)
         if key not in self._seen:
             self._dialog_size(screen, name)
-            found = self.vision.find_all(screen, name, threshold, region)
+            found = self.vision.find_all(screen, name, threshold, region, first=first)
             if not found and name in ANY_SIZE:
                 found = self._find_any_size(screen, name, threshold, region)
             if not found and name in WINDOW_ANCHORS and self._calibrate_window(screen, name, threshold, region):
                 found = self.vision.find_all(self.screen, name, threshold, region)
             self._seen[key] = found
-        if not self._calibration_logged and name in ANCHORS and self._seen[key] and self.raw is not None:
+        if not self._calibration_logged and not first and name in ANCHORS and self._seen[key] and self.raw is not None:
             # The UI scale was known from the start (remembered from the last run, or set): how well it fits.
             # How well it fits is the score it was just found with.
             self._log_calibration(name, self.ui_scale or 1.0, given=True,
