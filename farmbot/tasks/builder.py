@@ -1079,14 +1079,16 @@ CHARGES_TO_FIRE = 3  # full bars: the ability is ready once all three are
 CHARGE_FULL = 0.6  # share of a bar's row that's purple when it's full
 
 
-def hero_charges(screen: np.ndarray, cfg: BuilderConfig) -> int:
+def hero_charges(screen: np.ndarray, cfg: BuilderConfig, scale: float = 1.0) -> int:
     """How many of the hero's three ability bars are full (0: none, or
     the bars aren't showing). A full third bar flashes, so it reads as
-    full only now and then: often enough, as it's read twice a second."""
-    x, y = cfg.hero_x, cfg.card_y + CHARGE_ROW
+    full only now and then: often enough, as it's read twice a second.
+    ``scale``: the troop bar's size on this screen (:class:`Layout`); the
+    bars are that much bigger and further from the card."""
+    x, y = cfg.hero_x, cfg.card_y + round(CHARGE_ROW * scale)
     full = 0
     for x0, x1 in CHARGE_BARS:
-        patch = screen[y - 2:y + 3, x + x0:x + x1]
+        patch = screen[y - 2:y + 3, x + round(x0 * scale):x + round(x1 * scale)]
         if patch.size == 0:
             break
         h, s, v = cv2.split(cv2.cvtColor(patch, cv2.COLOR_BGR2HSV))
@@ -1237,6 +1239,7 @@ class Layout:
     size: tuple[int, int]  # the screen (bot coordinates)
     map_scale: float = 1.0  # the map's size relative to the PC's
     bar_top: int = 780  # the troop bar's top edge
+    bar_scale: float = 1.0  # the troop bar's size relative to the PC's
 
     @property
     def pc(self) -> bool:
@@ -1271,6 +1274,7 @@ def battle_layout(game: Game, cfg: BuilderConfig) -> Layout:
                          first_troop_x=round(hero_x + k * (cfg.first_troop_x - cfg.hero_x)))
     layout.map_scale = max(h / PC_SIZE[1], w / 1605)  # how far the game zooms out: by height, or for wide screens by width
     layout.bar_top = round(card_y - k * (cfg.card_y - 780))
+    layout.bar_scale = k
     return layout
 
 
@@ -1720,7 +1724,7 @@ def attack(game: Game, cfg: BuilderConfig, on_stage: Callable[[int], None] | Non
                 next_batch = now + _later(game, cfg.ability_delay)
             screen = game.refresh()
             if ability and now >= hero_next:
-                charges = hero_charges(screen, cfg)
+                charges = hero_charges(screen, cfg, layout.bar_scale)
                 charges_seen = charges_seen or charges > 0
                 timer = not charges_seen and not hero_uses and now - landed >= hero_after
                 if charges >= CHARGES_TO_FIRE or timer:

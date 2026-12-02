@@ -753,7 +753,7 @@ class BuilderConfig:
     # How far out from the base the army lands on that side: "close" (just
     # off its buildings) or "far" (out at the map's edge: the troops walk
     # longer before the fight; witches summon more bats on the way).
-    drop_distance: str = "close"
+    drop_distance: str = "far"
     use_hero: bool = True
     # Swap to the other builder hero before a base when the current one's
     # health is below this share (it carries its damage into the second base).
