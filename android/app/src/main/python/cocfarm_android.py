@@ -381,6 +381,57 @@ def _dialog_scale() -> float:
         return 0.0
 
 
+PICTURE_SIZES_FILE = "picture_sizes.json"
+
+
+def _sizes_key(game: Game, size: str) -> str:
+    """Pictures' sizes hold for one screen size, UI scale and window scale."""
+    ui = game.ui_scale or 1.0
+    return "%s@%.2f/%.2f" % (size, ui, getattr(game, "window_scale", 0.0) or round(1 / ui, 2))
+
+
+def _picture_sizes(folder: str) -> dict[str, dict[str, float]]:
+    try:
+        with open(os.path.join(folder, PICTURE_SIZES_FILE), encoding="utf-8") as fh:
+            return {str(k): {str(n): float(v) for n, v in names.items()} for k, names in json.load(fh).items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _learned(game: Game) -> dict[str, float]:
+    """The pictures seen at their own size this run (not set in the settings). Only
+    those are kept: a picture remembered at its own size still gets a look at the
+    window's on a miss, while a remembered other size could keep it from being found
+    after a game update."""
+    return {n: v for n, v in game.vision.scales.items() if v == 1.0 and n not in game.picture_scales}
+
+
+def _load_sizes(game: Game, folder: str, size: str) -> int:
+    """Start with the pictures last seen at their own size on this screen: each one
+    not on screen is then ruled out in one or two looks, not a search through a dozen
+    sizes (seconds per screen check on a slow phone)."""
+    if not game.ui_scale:
+        return 0
+    known = _picture_sizes(folder).get(_sizes_key(game, size), {})
+    for name, value in known.items():
+        if value == 1.0:
+            game.vision.scales.setdefault(name, 1.0)
+    return len(known)
+
+
+def _save_sizes(game: Game, folder: str, size: str) -> None:
+    learned = _learned(game)
+    if not game.ui_scale or not learned:
+        return
+    sizes = _picture_sizes(folder)
+    key = _sizes_key(game, size)
+    if sizes.get(key) == learned:
+        return
+    sizes[key] = {**sizes.get(key, {}), **learned}
+    with open(os.path.join(folder, PICTURE_SIZES_FILE), "w", encoding="utf-8") as fh:
+        json.dump(sizes, fh, indent=1, sort_keys=True)
+
+
 def _scale_for(game: Game, folder: str, size: str) -> None:
     """The game's part of the screen changed size (black bars came or went):
     the UI scale remembered for that size, or measured again (0: unknown)."""
@@ -391,6 +442,7 @@ def _scale_for(game: Game, folder: str, size: str) -> None:
     game.ui_scale = scale
     game.vision.scales.clear()  # (sizes found before were relative to the old scale)
     game.vision.scales.update(game.picture_scales)
+    _load_sizes(game, folder, size)
     game._calibration_tried.clear()
     game._seen_on = None
 
@@ -697,7 +749,25 @@ def run(folder: str) -> None:
     game.dialog_scale = _dialog_scale()
     if not cfg.device.ui_scale:
         device.on_bars = lambda width, height: _scale_for(game, folder, "%dx%d" % (width, height))
+    loaded = _load_sizes(game, folder, size)
+    if loaded:
+        log.info("Pictures' sizes on this screen: %d remembered from before", loaded)
     saved: dict[str, float] = {}
+    kept = [0]
+
+    def keep_sizes() -> None:
+        """The pictures' sizes, saved when more were learned (not on every status line)."""
+        count = len(_learned(game))
+        if count < kept[0]:
+            kept[0] = 0  # (the UI scale changed and the sizes started over)
+        if count <= kept[0]:
+            return
+        at = "%dx%d" % device.game_size if device.game_size else size
+        try:
+            _save_sizes(game, folder, at)
+        except OSError:
+            return
+        kept[0] = count
 
     def keep_scale() -> None:
         """Save the UI scale as soon as it's measured, not only when the run ends: a run
@@ -715,6 +785,7 @@ def run(folder: str) -> None:
 
     def status(text: str) -> None:
         keep_scale()
+        keep_sizes()
         _status(text)
 
     done = threading.Event()
@@ -739,6 +810,10 @@ def run(folder: str) -> None:
         _session["ended"] = time.time()
         # Under the game's own size: letterboxed, its buttons are another share of the height.
         keep_scale()
+        try:
+            keep_sizes()
+        except Exception:  # (the run's end must not fail over a cache)
+            log.debug("Pictures' sizes not saved", exc_info=True)
     if _session.get("goal_reached"):
         _session.update(state="stopped", headline="Goal reached", detail="It stopped by itself.")
         Bridge.status("Goal reached")

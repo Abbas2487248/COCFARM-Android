@@ -1582,8 +1582,15 @@ BANNER_THRESHOLD = 0.8  # "Battle starts in" scores 0.87+ on it, under 0.75 on "
 BANNER_AREA = (80, 260)  # px from the top; px either side of the middle
 BANNER_SIZES = np.arange(0.84, 1.33, 0.01)
 BANNER_SEARCH_EVERY = 4.0  # seconds
-_banner_sizes: dict[str, float] = {}  # picture -> the size it showed at
-_banner_searched: dict[str, float] = {}  # banner -> when its sizes were last all tried
+
+
+def _banner_memory(game: Game, screen) -> tuple[dict[str, float], dict[str, float]]:
+    """``(sizes, searched)`` for this game at this screen size: each banner picture's
+    size it showed at, and when each banner's sizes were last all tried. Kept per game
+    and screen size: a size learned on another screen (the game's bars changed, or
+    another game) mustn't stop the search here."""
+    memory = game.__dict__.setdefault("_banner_memory", {})
+    return memory.setdefault(screen.shape[:2], ({}, {}))
 
 
 def banner(game: Game, name: str, threshold: float | None = None) -> bool:
@@ -1597,6 +1604,7 @@ def banner(game: Game, name: str, threshold: float | None = None) -> bool:
     middle = screen.shape[1] // 2
     strip = screen[:BANNER_AREA[0], max(middle - BANNER_AREA[1], 0):middle + BANNER_AREA[1]]
     pictures = game.vision.library.get(name)
+    _banner_sizes, _banner_searched = _banner_memory(game, screen)
     for picture, image in pictures:
         known = _banner_sizes.get(picture)
         if known is not None and _score(strip, _resized(image, known)) >= threshold:

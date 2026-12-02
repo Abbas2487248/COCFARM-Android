@@ -720,14 +720,15 @@ class Game:
         self._log_calibration(name, scale)
         return True
 
-    def _log_calibration(self, name: str, scale: float, given: bool = False) -> None:
+    def _log_calibration(self, name: str, scale: float, given: bool = False, likeness: float | None = None) -> None:
         """Say how sure the UI scale is, once it's measured: the screen, the
         scale, the button it came from and how closely that button matches.
         A warning when the match is weak or the scale is at the end of the
         range looked through (the real one may lie past it)."""
         self._calibration_logged = True
         h, w = self.raw.shape[:2]
-        likeness = self.best_score(name)
+        if likeness is None:
+            likeness = self.best_score(name)  # (a whole-screen look at several sizes: seconds on a slow phone)
         log.info("Calibration: screen %dx%d, buttons %.2fx (%s %s, likeness %.2f)",
                  w, h, scale, "given at the start (remembered, or set); checked on" if given else "from",
                  name.rsplit("/", 1)[-1], likeness)
@@ -840,7 +841,9 @@ class Game:
             self._seen[key] = found
         if not self._calibration_logged and name in ANCHORS and self._seen[key] and self.raw is not None:
             # The UI scale was known from the start (remembered from the last run, or set): how well it fits.
-            self._log_calibration(name, self.ui_scale or 1.0, given=True)
+            # How well it fits is the score it was just found with.
+            self._log_calibration(name, self.ui_scale or 1.0, given=True,
+                                  likeness=max(m.score for m in self._seen[key]))
         return list(self._seen[key])
 
     def prefetch(self, looks: list[tuple[str, Rect | None]]) -> None:

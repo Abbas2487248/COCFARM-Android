@@ -554,14 +554,19 @@ def _wait_for_base(game: Game, timeout: float = NEXT_TIMEOUT) -> bool:
             raise _blocked(game, "its words")
         if _connection_lost(game):
             raise ConnectionLost("the game lost its connection while scouting: tapped Try Again")
-        if game.clock() - tapped >= ARMY_RETAP and game.has(T.ARMY_ATTACK) and game.click(T.ARMY_ATTACK):
-            # the army window still up: its Attack! tap went unanswered (18 Nov 2026)
+        searching = _searching(game)
+        if not searching and game.clock() - tapped >= ARMY_RETAP and game.has(T.ARMY_ATTACK):
+            # Looked for once every ARMY_RETAP, and not under the search's clouds (the army
+            # window gone): Attack! is looked for at several sizes, a slow phone's second
+            # or more each time it's not there.
+            found = game.click(T.ARMY_ATTACK)
             tapped = game.clock()
-            log.info("The army window's Attack! didn't answer: tapped it again")
-            continue
+            if found:
+                # the army window still up: its Attack! tap went unanswered (18 Nov 2026)
+                log.info("The army window's Attack! didn't answer: tapped it again")
+                continue
         if refresh_for_new_content(game):
             raise GameRefreshed("the game's \"New Content\" window showed instead of a base: refreshed")
-        searching = _searching(game)
         if not searching and game.has(T.RETURN_HOME) and game.find(T.RETURN_HOME):
             # A result screen instead of a base: the lockout's own Return
             # Home (its words drawn too differently to match), or a battle
