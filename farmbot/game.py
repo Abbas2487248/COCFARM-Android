@@ -850,29 +850,29 @@ class Game:
                                   likeness=max(m.score for m in self._seen[key]))
         return list(self._seen[key])
 
-    def prefetch(self, looks: list[tuple[str, Rect | None]]) -> None:
-        """Look for each ``(name, region)`` on the current screenshot at
-        once, ahead of the finds that will ask for them (answered from what
-        this found). Pictures whose look can change what the game knows
-        (working out the UI or window size, any-size buttons) are left to
-        their own find."""
+    def prefetch(self, looks: list[tuple]) -> None:
+        """Look for each ``(name, region)`` (or ``(name, region, threshold)``) on the
+        current screenshot at once, ahead of the finds that will ask for them
+        (answered from what this found). Pictures whose look can change what the
+        game knows (working out the UI or window size, any-size buttons) are left
+        to their own find."""
         screen = self._current()
         if not self.ui_scale:
             return
         if self._seen_on is not screen:
             self._seen_on, self._seen = screen, {}
-        todo = [(name, region) for name, region in dict.fromkeys(looks)
-                if (name, None, region) not in self._seen and name not in ANY_SIZE
+        keys = [(look[0], look[2] if len(look) > 2 else None, look[1]) for look in looks]
+        todo = [(name, threshold, region) for name, threshold, region in dict.fromkeys(keys)
+                if (name, threshold, region) not in self._seen and name not in ANY_SIZE
                 and not (name in WINDOW_ANCHORS and not self.window_scale) and self.has(name)]
         if len(todo) < 2:
             return
-        for name, _ in todo:
+        for name, _, _ in todo:
             self._dialog_size(screen, name)
         pool = find_pool()
-        futures = [(name, region, pool.submit(self.vision.find_all, screen, name, None, region))
-                   for name, region in todo]
-        for name, region, future in futures:
-            self._seen[(name, None, region)] = future.result()
+        futures = [(key, pool.submit(self.vision.find_all, screen, key[0], key[1], key[2])) for key in todo]
+        for key, future in futures:
+            self._seen[key] = future.result()
 
     def _dialog_size(self, screen: np.ndarray, name: str) -> None:
         """A phone dialog's picture (SYSTEM_DIALOGS) is looked for at the dialog's size on this

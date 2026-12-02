@@ -541,6 +541,8 @@ def _wait_for_base(game: Game, timeout: float = NEXT_TIMEOUT) -> bool:
     scale is measured again, in case Next is there at another size. While
     the game still says "Searching for opponents..." it's waited on up to
     :data:`SEARCHING_MOST`: offline, "Connection lost" comes next."""
+    from farmbot.tasks.village import RECONNECT_BUTTONS
+
     start = game.clock()
     deadline = start + timeout
     recalibrated = False
@@ -548,8 +550,12 @@ def _wait_for_base(game: Game, timeout: float = NEXT_TIMEOUT) -> bool:
     tapped = start
     while True:
         game.refresh()
-        if game.find(T.NEXT):
+        if game.find(T.NEXT):  # (on its own first: a base that's there isn't kept waiting)
             return True
+        # Then the step's other looks at once (each a slow phone's second when missed; 1.5x
+        # sooner with an A04s's threads). Not Return Home: only looked for without the clouds.
+        game.prefetch([(T.UNABLE_TO_ATTACK, None, UNABLE_THRESHOLD), (T.SEARCHING, None), (T.NEW_CONTENT, None),
+                       *((name, None) for name in RECONNECT_BUTTONS)])
         if _unable_to_attack(game):
             raise _blocked(game, "its words")
         if _connection_lost(game):

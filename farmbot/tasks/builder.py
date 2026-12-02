@@ -1581,12 +1581,14 @@ BANNER_THRESHOLD = 0.8  # "Battle starts in" scores 0.87+ on it, under 0.75 on "
 # and (until it has shown once and its size is known) every few seconds.
 BANNER_AREA = (80, 260)  # px from the top; px either side of the middle
 BANNER_SIZES = np.arange(0.84, 1.33, 0.01)
-BANNER_SEARCH_EVERY = 4.0  # seconds
+BANNER_SEARCH_EVERY = 4.0  # seconds (on the same screen: another screen is searched at once)
+BANNER_NEW_SCREEN = 0.2  # share of the screen check's thumbnail changed: another screen (see screens.SAME_VILLAGE)
 
 
 def _banner_memory(game: Game, screen) -> tuple[dict[str, float], dict[str, float]]:
     """``(sizes, searched)`` for this game at this screen size: each banner picture's
-    size it showed at, and when each banner's sizes were last all tried. Kept per game
+    size it showed at, and when each banner's sizes were last all tried (and on what
+    screen: its thumbnail). Kept per game
     and screen size: a size learned on another screen (the game's bars changed, or
     another game) mustn't stop the search here."""
     memory = game.__dict__.setdefault("_banner_memory", {})
@@ -1609,10 +1611,17 @@ def banner(game: Game, name: str, threshold: float | None = None) -> bool:
         known = _banner_sizes.get(picture)
         if known is not None and _score(strip, _resized(image, known)) >= threshold:
             return True
-    if any(picture in _banner_sizes for picture, _ in pictures) \
-            or game.clock() - _banner_searched.get(name, -BANNER_SEARCH_EVERY) < BANNER_SEARCH_EVERY:
+    if any(picture in _banner_sizes for picture, _ in pictures):
         return False
-    _banner_searched[name] = game.clock()
+    # Every few seconds on the same screen; at once on another (a builder battle just
+    # started after the village was looked at: it isn't missed for those seconds).
+    from farmbot.screens import _thumb, changed_share
+
+    thumb = _thumb(screen)
+    last = _banner_searched.get(name)
+    if last and game.clock() - last[0] < BANNER_SEARCH_EVERY and changed_share(thumb, last[1]) < BANNER_NEW_SCREEN:
+        return False
+    _banner_searched[name] = (game.clock(), thumb)
     for picture, image in pictures:
         score, size = max((_score(strip, _resized(image, k)), float(k)) for k in BANNER_SIZES)
         if score >= threshold:
