@@ -18,6 +18,21 @@ from farmbot.update import STATE, _load, _save, parse_version
 KINDS = ["New", "Improved", "Fixed"]
 
 NOTES: dict[str, list[tuple[str, str, str]]] = {
+    "1.9.10": [
+        ("Improved", "Quicker on slower phones",
+         "Each look at the screen takes less: COCFARM remembers the buttons' sizes from one run to the next, looks "
+         "only where each button sits, and skips the full check while the village hasn't changed. Waiting for a base "
+         "and placing troops are quicker too."),
+        ("Fixed", "The builder hero's ability waits for a full charge",
+         "On phones, the three bars over the hero's card weren't seen, so its ability went after 15 seconds, often "
+         "before it was charged. It now goes once all three bars are full."),
+        ("Improved", "The builder army goes in from the corner",
+         "New profiles drop the hero and troops out at the map's edge beyond the corner (Settings, Builder base, "
+         "Drop point: Far). A profile set to Close keeps it."),
+        ("Fixed", "Builder battles seen at once",
+         "A builder battle that started right after COCFARM looked at the village could go unrecognised for a few "
+         "seconds."),
+    ],
     "1.9.9": [
         ("Fixed", "A new install no longer closes on its first open",
          "Opened for the first time while the phone turned it sideways, COCFARM could close, or skip its welcome "
