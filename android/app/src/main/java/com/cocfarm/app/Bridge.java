@@ -34,7 +34,14 @@ public final class Bridge {
     private static TouchService touch() {
         TouchService service = TouchService.instance;
         if (service == null) {
-            throw new IllegalStateException("COCFARM's accessibility service is off: turn it on in Settings → Accessibility");
+            Context context = appContext;
+            boolean enabled = context != null && TouchService.turnedOn(context);
+            String detail = enabled
+                    ? "Android still lists it as enabled, but the service is not connected."
+                    : "Android reports that the service is disabled.";
+            android.util.Log.e("COCFARM", "Accessibility unavailable. enabled-in-settings=" + enabled);
+            throw new IllegalStateException("COCFARM's accessibility service stopped. " + detail
+                    + " Open Settings → Accessibility and turn COCFARM on again.");
         }
         return service;
     }
