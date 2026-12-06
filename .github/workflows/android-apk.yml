@@ -23,6 +23,7 @@ name: android-apk
 # published.
 
 on:
+  workflow_dispatch:
   push:
     branches: [android]
     # Not "v*": those are the Windows app's (main's windows-exe).

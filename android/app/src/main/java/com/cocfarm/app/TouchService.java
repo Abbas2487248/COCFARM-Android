@@ -65,9 +65,17 @@ public class TouchService extends AccessibilityService {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        Log.i("COCFARM", "Accessibility service created");
+    }
+
+    @Override
     protected void onServiceConnected() {
+        super.onServiceConnected();
         button = new FloatingButton(this);
         instance = this;
+        Log.i("COCFARM", "Accessibility service connected; enabled=" + turnedOn(this));
         if (BotService.instance != null) {
             button.show();
         }
@@ -75,7 +83,8 @@ public class TouchService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
-        instance = null;
+        Log.w("COCFARM", "Accessibility service unbound by Android");
+        if (instance == this) instance = null;
         if (button != null) {
             button.hide();
         }
@@ -109,6 +118,18 @@ public class TouchService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        Log.w("COCFARM", "Accessibility service interrupted by Android");
+    }
+
+    @Override
+    public void onDestroy() {
+        Log.w("COCFARM", "Accessibility service destroyed by Android");
+        if (instance == this) instance = null;
+        if (button != null) {
+            button.hide();
+            button = null;
+        }
+        super.onDestroy();
     }
 
     String foregroundPackage() {
