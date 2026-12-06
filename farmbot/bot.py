@@ -324,6 +324,14 @@ class Bot:
 
     def _base_seen(self, loot: Loot, accepted: bool) -> None:
         self.searched += 1
+        if accepted:
+            self.notifier.send(
+                "Suitable base found",
+                "Found a base that meets your loot requirements. Starting the attack.",
+                kind="good",
+                loot=loot,
+                fields=[("Bases searched", f"{self.searched:,}")],
+            )
         if self._on_base:
             self._on_base(loot, accepted)
 
