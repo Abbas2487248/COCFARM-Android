@@ -215,7 +215,16 @@ public class BotService extends Service {
                 Pictures.sync(this, folder);
                 bot.callAttr("run", folder);
             } catch (Throwable e) {
-                Bridge.status("Stopped by an error: " + e.getMessage());
+                Log.e("COCFARM", "Bot stopped; accessibility connected="
+                        + TouchService.running() + ", enabled-in-settings="
+                        + TouchService.turnedOn(this), e);
+                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (message.contains("accessibility service")) {
+                    Bridge.status("Farming stopped because Android disconnected COCFARM's Accessibility service. "
+                            + "Check Settings → Accessibility, then start again.");
+                } else {
+                    Bridge.status("Stopped by an error: " + message);
+                }
             } finally {
                 botThread = null;
                 stopSelf();
